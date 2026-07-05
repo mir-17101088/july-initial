@@ -558,9 +558,9 @@ export default function Explorer() {
               <path
                 d={nationalD}
                 fill="none"
-                stroke="var(--blood-500)"
-                strokeWidth={1.7 / zoom.s}
-                opacity={0.85}
+                stroke="var(--blood-400)"
+                strokeWidth={2.4 / zoom.s}
+                opacity={1}
               />
               {divisionShapes.map((d) => (
                 <path

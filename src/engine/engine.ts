@@ -31,8 +31,11 @@ import { fitProjection, makeProject, national, divisions, type ProjectFn } from 
 import { onFrame, type Frame } from "../story/frameLoop";
 
 const STORY_DAYS = [16, 17, 18, 19, 20, 21, 29, 31, 32, 33, 34, 35, 36];
+// fresh photo arrangement every visit (stable within a session so scrubbing
+// back and forth always shows the same faces in the same cells)
+const SESSION_SEED = (Math.random() * 0x7fffffff) | 0;
 const MAX_TILES = 900;
-const NAT_BASE_ALPHA = 0.55; // resting alpha of the red national border
+const NAT_BASE_ALPHA = 0.85; // resting alpha of the red national border
 const PULSE_MS = 1500; // one settle-pulse of that border
 const SCATTER_END = 0.45; // morphT portion spent disintegrating before reforming
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -212,8 +215,8 @@ export async function createEngine(
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const ring of ringsOf(national)) {
-      nationalLayer.poly(ring.flat()).stroke({ width: 1.6, color: 0xa11212, alpha: 1 });
-      pulseLayer.poly(ring.flat()).stroke({ width: 2.4, color: 0xc81e1e, alpha: 1 });
+      nationalLayer.poly(ring.flat()).stroke({ width: 2.6, color: 0xc81e1e, alpha: 1 });
+      pulseLayer.poly(ring.flat()).stroke({ width: 3.6, color: 0xe04b4b, alpha: 1 });
       for (const [x, y] of ring) {
         if (x < minX) minX = x;
         if (y < minY) minY = y;
@@ -252,11 +255,13 @@ export async function createEngine(
     tileWrap.mask = maskSprite;
   }
 
-  /** deterministic per-day photo shuffle: adjacent cells never share an image */
+  /** per-day photo shuffle, re-seeded each visit: cells walk a random
+   *  permutation of the WHOLE pool, so a face only repeats after every other
+   *  photo has been used once - the bigger the pool, the rarer the repeats */
   function withTextures(layout: MosaicLayout, seed: number): DayMosaic {
     const perm: number[] = Array.from({ length: photoCount }, (_, i) => i);
     for (let i = perm.length - 1; i > 0; i--) {
-      const j = hash(seed * 131 + i) % (i + 1);
+      const j = hash((seed + SESSION_SEED) * 131 + i) % (i + 1);
       [perm[i], perm[j]] = [perm[j], perm[i]];
     }
     const tex = new Uint16Array(layout.count);
@@ -316,7 +321,7 @@ export async function createEngine(
         const e = easeOut(t);
         pulseLayer.scale.set(reducedMotion ? 1 : 1 + 0.08 * e);
         pulseLayer.alpha = (1 - t) * 0.85;
-        nationalLayer.alpha = NAT_BASE_ALPHA + (0.95 - NAT_BASE_ALPHA) * Math.sin(Math.PI * t);
+        nationalLayer.alpha = NAT_BASE_ALPHA + (1 - NAT_BASE_ALPHA) * Math.sin(Math.PI * t);
       }
     }
 

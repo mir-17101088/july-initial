@@ -1,24 +1,16 @@
 /**
- * T4: single-page texture atlas (plan 9.3). One 1024px page, 64px cells:
- * ~8 procedural ember variants + up to 200 duotoned faces. ParticleContainer
- * batching requires the single base texture; asserted here.
+ * T4: single-page texture atlas (plan 9.3). 64px cells on a page sized to the
+ * pool: 1024px (256 slots) normally, growing to 2048px (1024 slots) when
+ * enough photos are dropped into public/images/. ~8 procedural ember variants
+ * + duotoned faces. ParticleContainer batching requires the single base texture.
  */
 import { Texture, Rectangle } from "pixi.js";
-import imagesJson from "../data/images.json";
+import { resolvePool, type PoolEntry } from "../data/pool";
+
+export type { PoolEntry };
 
 export const TILE = 64;
-const PAGE = 1024;
-const PER_ROW = PAGE / TILE; // 16
-const MAX_SLOTS = PER_ROW * PER_ROW; // 256
 export const EMBER_VARIANTS = 8;
-
-export interface PoolEntry {
-  file: string;
-  name: string | null;
-  date: string | null;
-  consent: "granted" | "unknown" | "withheld";
-  role?: "unknown";
-}
 
 export interface Atlas {
   /** frames[0..EMBER_VARIANTS-1] = embers; then one frame per pool entry, in pool order */
@@ -27,8 +19,11 @@ export interface Atlas {
   emberCount: number;
 }
 
-function cellRect(slot: number): [number, number] {
-  return [(slot % PER_ROW) * TILE, Math.floor(slot / PER_ROW) * TILE];
+function makeCellRect(perRow: number) {
+  return (slot: number): [number, number] => [
+    (slot % perRow) * TILE,
+    Math.floor(slot / perRow) * TILE,
+  ];
 }
 
 function drawEmber(g: CanvasRenderingContext2D, x: number, y: number, variant: number): void {
@@ -58,18 +53,21 @@ async function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 export async function buildAtlas(): Promise<Atlas> {
-  const pool = (imagesJson as unknown as { pool: PoolEntry[] }).pool.filter(
-    (p) => p.consent !== "withheld",
-  );
-  if (EMBER_VARIANTS + pool.length > MAX_SLOTS) {
-    throw new Error(
-      `[atlas] ${pool.length} photos + ${EMBER_VARIANTS} embers exceed the single-page cap of ${MAX_SLOTS}`,
-    );
+  let pool = (await resolvePool()).filter((p) => p.consent !== "withheld");
+
+  // page sized to fit: 16x16 cells normally, 32x32 once the pool outgrows it
+  const page = EMBER_VARIANTS + pool.length <= 256 ? 1024 : 2048;
+  const perRow = page / TILE;
+  const maxSlots = perRow * perRow;
+  if (EMBER_VARIANTS + pool.length > maxSlots) {
+    console.warn(`[atlas] pool truncated to ${maxSlots - EMBER_VARIANTS} photos`);
+    pool = pool.slice(0, maxSlots - EMBER_VARIANTS);
   }
+  const cellRect = makeCellRect(perRow);
 
   const canvas = document.createElement("canvas");
-  canvas.width = PAGE;
-  canvas.height = PAGE;
+  canvas.width = page;
+  canvas.height = page;
   const g = canvas.getContext("2d")!;
 
   for (let v = 0; v < EMBER_VARIANTS; v++) {
@@ -78,6 +76,13 @@ export async function buildAtlas(): Promise<Atlas> {
   }
 
   const images = await Promise.all(pool.map((p) => loadImage(`/${p.file}`)));
+  // iOS Safari silently ignores CanvasRenderingContext2D.filter, which used to
+  // leak full-colour photos into the atlas; desaturate the pixels directly so
+  // the duotone is identical on every browser.
+  const tmp = document.createElement("canvas");
+  tmp.width = TILE;
+  tmp.height = TILE;
+  const tg = tmp.getContext("2d", { willReadFrequently: true })!;
   images.forEach((img, i) => {
     const slot = EMBER_VARIANTS + i;
     const [x, y] = cellRect(slot);
@@ -89,10 +94,20 @@ export async function buildAtlas(): Promise<Atlas> {
     const s = Math.min(img.naturalWidth, img.naturalHeight);
     const sx = (img.naturalWidth - s) / 2;
     const sy = (img.naturalHeight - s) / 2;
+    tg.clearRect(0, 0, TILE, TILE);
+    tg.drawImage(img, sx, sy, s, s, 0, 0, TILE, TILE);
+    const data = tg.getImageData(0, 0, TILE, TILE);
+    const px = data.data;
+    for (let k = 0; k < px.length; k += 4) {
+      // Rec. 601 luma with the old brightness(1.02) contrast(0.96) folded in
+      let v = 0.299 * px[k] + 0.587 * px[k + 1] + 0.114 * px[k + 2];
+      v = (v - 128) * 0.96 + 128;
+      v = Math.min(255, Math.max(0, v * 1.02));
+      px[k] = px[k + 1] = px[k + 2] = v;
+    }
+    tg.putImageData(data, 0, 0);
     g.save();
-    g.filter = "grayscale(100%) brightness(1.02) contrast(0.96)";
-    g.drawImage(img, sx, sy, s, s, x, y, TILE, TILE);
-    g.filter = "none";
+    g.drawImage(tmp, x, y);
     g.globalCompositeOperation = "overlay";
     g.fillStyle = "rgba(233, 200, 160, 0.28)"; // warm bone wash
     g.fillRect(x, y, TILE, TILE);

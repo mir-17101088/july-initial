@@ -5,6 +5,7 @@ import { startPlayback } from "../playback/PlaybackController";
 import { useStory } from "../store/useStory";
 import HeroCard from "./HeroCard";
 import DayCard from "./DayCard";
+import Backdrop from "./Backdrop";
 import Stage from "../engine/Stage";
 import CounterCard from "../components/CounterCard";
 import ProgressRail from "../components/ProgressRail";
@@ -46,6 +47,7 @@ export default function StoryTrack() {
           overflow: "hidden",
         }}
       >
+        <Backdrop segments={segments} />
         <Stage />
         <HeroCard />
         <DayCard />

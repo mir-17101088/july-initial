@@ -1,17 +1,15 @@
 /**
  * Hero-as-loader (plan 2.1 #5): while the reader absorbs the opening card, decode
  * the photo pool and the mask font so the first scroll is already smooth.
+ * Entry is gated on the fonts + the first GATE photos only; a large drop-in
+ * pool (49.png, 50.png, ...) keeps decoding in the background and must never
+ * hold the boot loader hostage.
  */
-import imagesJson from "../data/images.json";
+import { resolvePool } from "../data/pool";
 
-interface PoolImage {
-  file: string;
-  consent: string;
-}
+const GATE = 64;
 
 export async function preloadAssets(): Promise<void> {
-  const pool = (imagesJson as unknown as { pool: PoolImage[] }).pool;
-
   // a font that fails to load must never block entry; the boot loader relies on
   // this resolving so it can hand off cleanly (with a safety timeout as backstop)
   const fontJobs = [
@@ -20,13 +18,14 @@ export async function preloadAssets(): Promise<void> {
     document.fonts.load('400 16px "Geist Sans"').catch(() => undefined),
   ];
 
-  const imageJobs = pool.map((p) => {
+  const pool = await resolvePool();
+  const decode = (file: string) => {
     const img = new Image();
-    img.src = `/${p.file}`;
-    return img
-      .decode()
-      .catch(() => undefined); // a missing file falls back to embers; never block entry
-  });
+    img.src = `/${file}`;
+    return img.decode().catch(() => undefined); // a missing file falls back to embers
+  };
+  const gateJobs = pool.slice(0, GATE).map((p) => decode(p.file));
+  pool.slice(GATE).forEach((p) => void decode(p.file)); // warm the rest quietly
 
-  await Promise.all([...fontJobs, ...imageJobs]);
+  await Promise.all([...fontJobs, ...gateJobs]);
 }

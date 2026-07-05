@@ -91,8 +91,9 @@ export default function HeroCard() {
       style={{
         position: "absolute",
         inset: 0,
-        display: "grid",
-        placeItems: "center",
+        // flex + margin:auto on the panel = centred, but never shoved under
+        // the fixed masthead when the panel is taller than the free space
+        display: "flex",
         zIndex: 3,
       }}
     >

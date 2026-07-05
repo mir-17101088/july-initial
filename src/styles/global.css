@@ -73,6 +73,95 @@ img {
   background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.5) 100%);
 }
 
+/* ============================================================
+   BACKDROP: b/w photographs behind the dates and the map.
+   Sits at z-index 1 inside the sticky stage - always underneath
+   the Pixi canvas (2), hero (3) and cards (4), so no text, card
+   or map boundary is ever overlaid. Opacity + zoom are written
+   per-frame by Backdrop.tsx from the spring-smoothed scroll.
+   ============================================================ */
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bd-scene {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  opacity: 0;
+  visibility: hidden;
+  /* the record is monochrome; CSS filter (not canvas filter) works on iOS */
+  filter: grayscale(1) brightness(0.88) contrast(1.08);
+}
+.bd-quad {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+}
+.bd-cell {
+  position: relative;
+  overflow: hidden;
+  transform: scale(1.03) translateZ(0);
+}
+.bd-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 700ms var(--ease-out);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+/* late arrivals fade in instead of popping; then drift very slowly so the
+   frame is alive even between scrolls (scroll zoom composes on the cell) */
+.bd-img.bd-loaded {
+  opacity: 1;
+  animation: bd-drift 38s linear infinite alternate;
+}
+.bd-quad .bd-cell:nth-child(2) .bd-img {
+  animation-duration: 46s;
+  animation-delay: -12s;
+}
+.bd-quad .bd-cell:nth-child(3) .bd-img {
+  animation-duration: 42s;
+  animation-delay: -21s;
+}
+.bd-quad .bd-cell:nth-child(4) .bd-img {
+  animation-duration: 50s;
+  animation-delay: -7s;
+}
+@keyframes bd-drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.05);
+  }
+}
+/* one scrim for every scene: guards the masthead, the day card zone at the
+   bottom, and the edges, so photographs never fight the words */
+.bd-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 90% at 50% 50%, transparent 42%, rgba(10, 10, 11, 0.55) 100%),
+    linear-gradient(
+      180deg,
+      rgba(10, 10, 11, 0.88) 0%,
+      rgba(10, 10, 11, 0.28) 22%,
+      rgba(10, 10, 11, 0.14) 46%,
+      rgba(10, 10, 11, 0.38) 72%,
+      rgba(10, 10, 11, 0.92) 100%
+    );
+}
+
 /* glassmorphism card: honest web approximation (blur + inner border + highlight) */
 .glass {
   background: var(--glass-bg);
@@ -296,10 +385,16 @@ img {
     radial-gradient(96% 76% at 50% 122%, var(--hero-glow-soft), transparent 66%);
 }
 .hero-wrapper {
-  padding: 24px;
+  /* clear the fixed masthead (plus the notch) so the panel never touches it */
+  padding: calc(env(safe-area-inset-top, 0px) + clamp(64px, 9vh, 108px))
+    clamp(16px, 3vw, 28px)
+    calc(env(safe-area-inset-bottom, 0px) + clamp(18px, 3.5vh, 32px));
 }
 
 .hero-panel {
+  /* safe centring: auto margins centre the panel but collapse to zero when
+     space runs out, instead of pushing it up under the header */
+  margin: auto;
   position: relative;
   width: 100%;
   max-width: clamp(680px, 72vw, 1360px);
@@ -499,7 +594,7 @@ img {
 /* Deep adaptive sizing for short viewports to prevent overflow without scrolling */
 @media (max-height: 600px) {
   .hero-wrapper {
-    padding: 3vh;
+    padding: calc(env(safe-area-inset-top, 0px) + 52px) 3vw 3vh;
   }
   .hero-panel {
     padding: 3.5vh clamp(20px, 4vw, 48px);
@@ -549,7 +644,7 @@ img {
 /* For extremely short heights (like 400px and below), compact things further */
 @media (max-height: 420px) {
   .hero-wrapper {
-    padding: 2vh;
+    padding: calc(env(safe-area-inset-top, 0px) + 46px) 2.5vw 2vh;
   }
   .hero-panel {
     padding: 2.5vh clamp(16px, 3vw, 36px);
