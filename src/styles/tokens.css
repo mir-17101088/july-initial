@@ -1,0 +1,58 @@
+/* Design tokens - JULY_MEMORIAL_PLAN.md section 5. One dark theme, locked page-wide. */
+:root {
+  /* ink / void */
+  --ink-void: #0a0a0b;
+  --ink-900: #111113;
+  --ink-800: #1a1a1d;
+
+  /* bone (text) */
+  --bone-100: #f4f1ea;
+  --bone-400: #a7a29a;
+  --bone-600: #6e6a63;
+
+  /* blood (graphic accent only, never body text) */
+  --blood-600: #7a0c0c;
+  --blood-500: #a11212;
+  --blood-400: #c81e1e; /* peak days 19, 35, 36 ONLY */
+
+  /* remembrance */
+  --ember: #e9a23b;
+
+  /* atmosphere */
+  --grain-opacity: 0.045;
+
+  /* type */
+  --font-display: "Newsreader", "Georgia", serif;
+  --font-ui: "Geist Sans", system-ui, sans-serif;
+  --font-mask: "Archivo Black", sans-serif;
+
+  /* radius scale: ONE system. Cards 16px, pills full. Nothing else. */
+  --radius-card: 16px;
+  --radius-pill: 999px;
+
+  /* glass (taste-skill honest glassmorphism: blur + inner border + highlight) */
+  --glass-bg: rgba(23, 21, 22, 0.58);
+  --glass-border: rgba(244, 241, 234, 0.1);
+  --glass-highlight: rgba(244, 241, 234, 0.08);
+
+  /* reddish atmosphere (hero backdrop + counter aliveness) */
+  --hero-glow: rgba(161, 18, 18, 0.42);
+  --hero-glow-soft: rgba(122, 12, 12, 0.24);
+  --hero-ember: rgba(233, 162, 59, 0.07);
+  --hero-wash: rgba(122, 12, 12, 0.11);
+  --counter-glow: rgba(200, 30, 30, 0.5);
+  --blood-tint: rgba(161, 18, 18, 0.14);
+
+  /* motion */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* z-scale (documented, no arbitrary z-index) */
+  --z-stage: 0;
+  --z-narrative: 10;
+  --z-interactive: 20;
+  --z-masthead: 30;
+  --z-grain: 40;
+  --z-overlay: 50;
+}

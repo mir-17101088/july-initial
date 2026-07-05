@@ -1,0 +1,91 @@
+/**
+ * Pacing model (plan section 8.1): scroll distance per day proportional to
+ * emotional and informational weight. The 22-28 blackout is ONE fast interlude
+ * (the record was silenced, and the reader passes through in a scroll or two).
+ * Day 30 (also unrecorded) folds into day 31's beat.
+ */
+import timelineJson from "../data/timeline.json";
+
+export type Phase = "hero" | "act1" | "lull" | "act2" | "climax" | "explore";
+
+export interface Segment {
+  id: string;
+  phase: Phase;
+  /** the day this segment lands on (for captions/cards); lull uses 28 (end of the silent span) */
+  day: number | null;
+  /** viewport-heights of scroll this segment occupies */
+  screens: number;
+  /** normalized [start, end) within the whole track, filled by buildTrack */
+  start: number;
+  end: number;
+}
+
+interface DayAgg {
+  dayNumber: number;
+  date: string;
+  dailyFatalities: number;
+  cumulativeFatalities: number;
+  isCalm: boolean;
+}
+
+const timeline = (timelineJson as { timeline: DayAgg[] }).timeline;
+
+const BASE = 0.6;
+const K_DESKTOP = 0.11;
+const K_MOBILE = 0.09;
+const LULL_SCREENS = 1.2; // days 22-28, one held breath, passed fast
+const HERO_SCREENS = 1.0;
+const CLIMAX_SCREENS = 1.4;
+
+export function buildTrack(isMobile: boolean): { segments: Segment[]; totalScreens: number } {
+  const k = isMobile ? K_MOBILE : K_DESKTOP;
+  const byDay = new Map(timeline.map((d) => [d.dayNumber, d]));
+  const segments: Segment[] = [];
+
+  segments.push({ id: "hero", phase: "hero", day: null, screens: HERO_SCREENS, start: 0, end: 0 });
+
+  const weight = (day: number) => BASE + k * Math.sqrt(byDay.get(day)?.dailyFatalities ?? 0);
+
+  // Act I: 16-21
+  for (let d = 16; d <= 21; d++) {
+    segments.push({ id: `day-${d}`, phase: "act1", day: d, screens: weight(d), start: 0, end: 0 });
+  }
+  // The silenced week: 22-28, one segment
+  segments.push({ id: "lull", phase: "lull", day: 28, screens: LULL_SCREENS, start: 0, end: 0 });
+  // 29, then 30 folds into 31
+  segments.push({ id: "day-29", phase: "lull", day: 29, screens: 0.7, start: 0, end: 0 });
+  segments.push({ id: "day-31", phase: "lull", day: 31, screens: 0.8, start: 0, end: 0 });
+  // Act II: 32-36
+  for (let d = 32; d <= 36; d++) {
+    segments.push({ id: `day-${d}`, phase: "act2", day: d, screens: weight(d), start: 0, end: 0 });
+  }
+  segments.push({ id: "climax", phase: "climax", day: 36, screens: CLIMAX_SCREENS, start: 0, end: 0 });
+
+  const totalScreens = segments.reduce((s, seg) => s + seg.screens, 0);
+  let acc = 0;
+  for (const seg of segments) {
+    seg.start = acc / totalScreens;
+    acc += seg.screens;
+    seg.end = acc / totalScreens;
+  }
+  return { segments, totalScreens };
+}
+
+/** Within a day segment: the digit rearrange occupies the first ~35%, then a stable dwell. */
+export const MORPH_PORTION = 0.35;
+
+/** Card visibility window inside a day segment (fade in after morph, out before next). */
+export const CARD_IN = 0.4;
+export const CARD_OUT = 0.94;
+
+export function dayAggregate(day: number): DayAgg | undefined {
+  return timeline.find((d) => d.dayNumber === day);
+}
+
+export function cumulativeAt(day: number): number {
+  let cum = 0;
+  for (const d of timeline) {
+    if (d.dayNumber <= day) cum = d.cumulativeFatalities;
+  }
+  return cum;
+}
