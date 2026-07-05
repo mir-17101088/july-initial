@@ -1,0 +1,40 @@
+{
+  "name": "july-memorial",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run build:data && npm run build:geo && vite build",
+    "preview": "vite preview",
+    "build:data": "node scripts/build-data.mjs",
+    "build:geo": "node scripts/build-geo.mjs",
+    "analyze": "node scripts/analyze.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource/archivo-black": "^5.2.8",
+    "@fontsource/geist-sans": "^5.2.5",
+    "@fontsource/newsreader": "^5.2.10",
+    "@phosphor-icons/react": "^2.1.7",
+    "d3-geo": "^3.1.1",
+    "motion": "^12.0.0",
+    "pixi.js": "^8.6.6",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "topojson-client": "^3.1.0",
+    "zod": "^3.24.1",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/d3-geo": "^3.1.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/topojson-client": "^3.1.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "mapshaper": "^0.6.102",
+    "typescript": "^5.7.2",
+    "vite": "^6.4.3",
+    "vitest": "^2.1.8"
+  }
+}

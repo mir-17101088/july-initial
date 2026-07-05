@@ -1,0 +1,19 @@
+# dependencies (Vercel reinstalls these)
+node_modules/
+
+# build output (Vercel regenerates this)
+dist/
+dist-ssr/
+
+# local env / editor / OS cruft
+*.local
+.env
+.env.*
+.vercel
+.DS_Store
+Thumbs.db
+
+# logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

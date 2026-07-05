@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Thirty Six Days of July · The Daily Star</title>
+    <meta name="description" content="The uprising of July 2024, told through the 1,522 deaths recorded between 16 July and 5 August in Bangladesh." />
+    <meta property="og:title" content="Thirty Six Days of July" />
+    <meta property="og:description" content="The uprising of July 2024, told through the 1,522 deaths recorded between 16 July and 5 August." />
+    <meta property="og:type" content="article" />
+    <meta name="theme-color" content="#0A0A0B" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <style>
+      html {
+        background: #0a0a0b;
+      }
+      /* Boot loader: painted on the first frame from static HTML, before the
+         bundle runs, so the reader never sees a blank screen. React removes it
+         once the real assets are decoded (see the inline script below). The
+         texture mirrors the hero section exactly (reddish atmosphere + grain +
+         vignette) so the handoff is seamless. */
+      #boot-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(120% 84% at 50% -8%, rgba(161, 18, 18, 0.42), transparent 58%),
+          radial-gradient(150% 130% at 50% 46%, rgba(122, 12, 12, 0.11), transparent 72%),
+          radial-gradient(58% 40% at 80% 6%, rgba(233, 162, 59, 0.07), transparent 60%),
+          radial-gradient(96% 76% at 50% 122%, rgba(122, 12, 12, 0.24), transparent 66%),
+          #0a0a0b;
+        opacity: 1;
+        transition: opacity 700ms cubic-bezier(0.23, 1, 0.32, 1);
+        -webkit-font-smoothing: antialiased;
+      }
+      #boot-loader::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.05;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+      }
+      #boot-loader::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.5) 100%);
+      }
+      #boot-loader.boot-hide {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-inner {
+        position: relative;
+        z-index: 2;
+        text-align: center;
+        padding: 24px;
+        animation: boot-rise 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+      }
+      @keyframes boot-rise {
+        from {
+          opacity: 0;
+          transform: translateY(10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .boot-kicker {
+        font-family: "Geist Sans", system-ui, -apple-system, sans-serif;
+        font-size: clamp(11px, min(0.9vw, 1.5vh), 15px);
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #6e6a63;
+        margin: 0 0 clamp(16px, 2vh, 28px);
+      }
+      .boot-title {
+        font-family: Georgia, "Times New Roman", serif;
+        font-weight: 500;
+        font-size: clamp(30px, min(5.2vw, 8vh), 74px);
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        color: #f4f1ea;
+        margin: 0;
+      }
+      .boot-bar {
+        position: relative;
+        width: clamp(150px, 22vw, 264px);
+        height: 2px;
+        margin: clamp(24px, 3.2vh, 44px) auto 0;
+        border-radius: 999px;
+        background: rgba(244, 241, 234, 0.1);
+        overflow: hidden;
+      }
+      .boot-bar::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        left: 0;
+        height: 100%;
+        width: 42%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, transparent, #c81e1e 45%, #e04b4b 55%, transparent);
+        animation: boot-sweep 1.5s cubic-bezier(0.5, 0, 0.5, 1) infinite;
+      }
+      @keyframes boot-sweep {
+        0% {
+          transform: translateX(-120%);
+        }
+        100% {
+          transform: translateX(320%);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot-loader,
+        .boot-inner {
+          animation: none;
+        }
+        .boot-bar::after {
+          animation: none;
+          left: 29%;
+          width: 42%;
+          opacity: 0.75;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <div id="boot-loader" role="status" aria-live="polite" aria-label="Loading July 2024">
+      <div class="boot-inner">
+        <p class="boot-kicker">The Daily Star</p>
+        <p class="boot-title">Loading July 2024</p>
+        <div class="boot-bar" aria-hidden="true"></div>
+      </div>
+    </div>
+    <script>
+      /* Instant, framework-free control of the boot loader. Defines an
+         idempotent hide with a minimum on-screen time (no flash on fast loads),
+         and a safety timeout so a stalled asset can never trap the reader. */
+      (function () {
+        window.__bootStart = Date.now();
+        var MIN_MS = 550;
+        var FADE_MS = 750;
+        var SAFETY_MS = 12000;
+        window.__bootLoaderHide = function () {
+          var el = document.getElementById("boot-loader");
+          if (!el || el.__hiding) return;
+          el.__hiding = true;
+          var wait = Math.max(0, MIN_MS - (Date.now() - (window.__bootStart || 0)));
+          setTimeout(function () {
+            el.classList.add("boot-hide");
+            setTimeout(function () {
+              if (el.parentNode) el.parentNode.removeChild(el);
+            }, FADE_MS);
+          }, wait);
+        };
+        setTimeout(function () {
+          window.__bootLoaderHide();
+        }, SAFETY_MS);
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
