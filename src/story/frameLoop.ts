@@ -5,7 +5,7 @@
  * their own DOM/Pixi state directly; React re-renders only on discrete changes.
  * The autoplay controller (T9b) will drive the same smoothed value.
  */
-import { type Segment, MORPH_PORTION, CARD_IN, CARD_OUT, cumulativeAt, dayAggregate } from "./pacing";
+import { type Segment, morphPortionOf, CARD_IN, CARD_OUT, cumulativeAt, dayAggregate } from "./pacing";
 
 export interface Frame {
   progress: number; // smoothed 0..1 across the whole track
@@ -15,6 +15,8 @@ export interface Frame {
   segLocal: number; // 0..1 inside the segment
   /** the day whose number is on stage (lull ticks 22..28 across its segment) */
   displayDay: number | null;
+  /** the previous segment's day: what the stage is morphing away FROM */
+  prevDay: number | null;
   morphT: number; // 0..1 rearrange completion within a day segment (1 = settled)
   heroOpacity: number;
   cardOpacity: number;
@@ -101,7 +103,7 @@ export function startFrameLoop(
       cardOpacity = smoothstep(0.06, 0.18, segLocal) * (1 - smoothstep(CARD_OUT, 1, segLocal));
       counter = counts[segIndex].to;
     } else if (seg.day != null && seg.phase !== "climax") {
-      morphT = clamp(segLocal / MORPH_PORTION);
+      morphT = clamp(segLocal / morphPortionOf(seg.id));
       cardOpacity = smoothstep(CARD_IN, CARD_IN + 0.12, segLocal) * (1 - smoothstep(CARD_OUT, 1, segLocal));
       counter = Math.round(counts[segIndex].from + (counts[segIndex].to - counts[segIndex].from) * morphT);
     } else if (seg.phase === "climax") {
@@ -117,6 +119,7 @@ export function startFrameLoop(
       phase: seg.phase,
       segLocal,
       displayDay,
+      prevDay: segIndex > 0 ? segments[segIndex - 1].day : null,
       morphT,
       heroOpacity,
       cardOpacity,

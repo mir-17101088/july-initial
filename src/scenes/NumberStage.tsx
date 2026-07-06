@@ -23,9 +23,15 @@ export default function NumberStage() {
         if (!show || f.displayDay == null) return;
 
         if (dateRef.current) {
-          const cal = `${CALENDAR_DAY(f.displayDay)} ${MONTH(f.displayDay)} 2024`;
-          dateRef.current.textContent =
-            f.displayDay > 31 ? `${f.displayDay} July · ${cal}` : cal;
+          // while the tiles are in flight the caption dips, and the date only
+          // changes hands at mid-morph - so number and date always move as
+          // one, and scrubbing back reverses both together
+          const inFlight = f.morphT > 0 && f.morphT < 1;
+          const day = inFlight && f.morphT < 0.5 && f.prevDay != null ? f.prevDay : f.displayDay;
+          const cal = `${CALENDAR_DAY(day)} ${MONTH(day)} 2024`;
+          dateRef.current.textContent = day > 31 ? `${day} July · ${cal}` : cal;
+          const flight = inFlight ? Math.sin(Math.PI * f.morphT) : 0;
+          dateRef.current.style.opacity = (1 - 0.88 * flight).toFixed(3);
         }
       }),
     [],

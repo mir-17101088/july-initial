@@ -33,7 +33,7 @@ const timeline = (timelineJson as { timeline: DayAgg[] }).timeline;
 const BASE = 0.6;
 const K_DESKTOP = 0.11;
 const K_MOBILE = 0.09;
-const LULL_SCREENS = 1.2; // days 22-28, one held breath, passed fast
+const LULL_SCREENS = 1.4; // days 22-28, one held breath, passed fast
 const HERO_SCREENS = 1.0;
 const CLIMAX_SCREENS = 1.4;
 
@@ -52,9 +52,10 @@ export function buildTrack(isMobile: boolean): { segments: Segment[]; totalScree
   }
   // The silenced week: 22-28, one segment
   segments.push({ id: "lull", phase: "lull", day: 28, screens: LULL_SCREENS, start: 0, end: 0 });
-  // 29, then 30 folds into 31
-  segments.push({ id: "day-29", phase: "lull", day: 29, screens: 0.7, start: 0, end: 0 });
-  segments.push({ id: "day-31", phase: "lull", day: 31, screens: 0.8, start: 0, end: 0 });
+  // 29, then 30 folds into 31: full-length beats, so the record's return
+  // after the blackout gets the same room to breathe as any other day
+  segments.push({ id: "day-29", phase: "lull", day: 29, screens: 1.05, start: 0, end: 0 });
+  segments.push({ id: "day-31", phase: "lull", day: 31, screens: 1.15, start: 0, end: 0 });
   // Act II: 32-36
   for (let d = 32; d <= 36; d++) {
     segments.push({ id: `day-${d}`, phase: "act2", day: d, screens: weight(d), start: 0, end: 0 });
@@ -73,6 +74,15 @@ export function buildTrack(isMobile: boolean): { segments: Segment[]; totalScree
 
 /** Within a day segment: the digit rearrange occupies the first ~35%, then a stable dwell. */
 export const MORPH_PORTION = 0.35;
+
+/**
+ * Day 29 is the record reassembling after the silenced week: one long gather
+ * instead of disintegrate-then-reform, so it earns a longer morph window.
+ */
+export const GATHER_PORTION = 0.45;
+export function morphPortionOf(segId: string): number {
+  return segId === "day-29" ? GATHER_PORTION : MORPH_PORTION;
+}
 
 /** Card visibility window inside a day segment (fade in after morph, out before next). */
 export const CARD_IN = 0.4;

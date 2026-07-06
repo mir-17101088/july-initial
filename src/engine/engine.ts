@@ -353,7 +353,11 @@ export async function createEngine(
     if (f.segId === "lull") {
       to = mosaicFor(21);
       from = to;
-      lullDisp = easeInOut(clamp(f.segLocal / 0.3));
+      // the record loses its shape fast, then keeps drifting apart ever so
+      // slowly for the rest of the silenced week (never a frozen frame), and
+      // lands exactly at full dispersal so day 29 picks the cloud up seamlessly
+      const spread = easeInOut(clamp(f.segLocal / 0.3));
+      lullDisp = spread * (0.82 + 0.18 * easeInOut(clamp((f.segLocal - 0.3) / 0.7)));
     } else if (f.phase === "climax") {
       from = mosaicFor(36);
       to = silMosaic();
@@ -428,10 +432,23 @@ export async function createEngine(
           fy += dirY[i] * from!.cellPx * 3.0;
         }
       }
-      const scatX = hasFrom ? fx + dirX[i] * scatterAmp : tx + dirX[i] * flyR * (0.8 + 0.5 * frac[i]);
-      const scatY = hasFrom ? fy + dirY[i] * scatterAmp : ty + dirY[i] * flyR * (0.8 + 0.5 * frac[i]);
+      // after the lull the cloud is ALREADY dispersed and dimmed: no second
+      // scatter, no brightness pop - the whole morph is one continuous gather
+      // that starts from the exact state the silenced week left behind
+      const scatX = hasFrom
+        ? cameFromLull
+          ? fx
+          : fx + dirX[i] * scatterAmp
+        : tx + dirX[i] * flyR * (0.8 + 0.5 * frac[i]);
+      const scatY = hasFrom
+        ? cameFromLull
+          ? fy
+          : fy + dirY[i] * scatterAmp
+        : ty + dirY[i] * flyR * (0.8 + 0.5 * frac[i]);
+      const scatterEnd = cameFromLull ? 0 : SCATTER_END;
+      const restAlpha = cameFromLull ? 0.45 : 0.4; // the lull cloud rests at 0.45
 
-      if (m < SCATTER_END) {
+      if (m < scatterEnd) {
         // disintegrate: the standing date loosens into a cloud
         const s = easeInOut(m / SCATTER_END);
         p.texture = atlas.frames[hasFrom ? from!.tex[i] : to.tex[i]];
@@ -446,22 +463,30 @@ export async function createEngine(
         }
       } else {
         // reform: the cloud gathers into the next date
-        const s = (m - SCATTER_END) / (1 - SCATTER_END);
-        p.texture = atlas.frames[hasTo ? to.tex[i] : from!.tex[i]];
+        const s = (m - scatterEnd) / (1 - scatterEnd);
         if (hasTo) {
           const stag = frac[i] * 0.3;
           const tl = easeOut(clamp((s - stag) / (1 - stag)));
+          // each tile keeps its old face until it starts flying, so the photo
+          // swaps are staggered instead of one full-field flash
+          p.texture = atlas.frames[hasFrom && tl <= 0 ? from!.tex[i] : to.tex[i]];
           p.x = scatX + (tx - scatX) * tl;
           p.y = scatY + (ty - scatY) * tl;
-          p.alpha = hasFrom ? 0.4 + 0.6 * tl : Math.min(1, tl * 1.5);
-          p.rotation = (hash(i) % 2 ? 1 : -1) * 0.07 * (1 - tl);
-          p.scaleX = p.scaleY = to.tileScale * (0.9 + 0.1 * tl);
+          p.alpha = hasFrom ? restAlpha + (1 - restAlpha) * tl : Math.min(1, tl * 1.5);
+          // out of the lull, tiles rest untwisted: pick up a little tumble
+          // mid-flight and settle flat, instead of starting mid-twist
+          p.rotation =
+            (hash(i) % 2 ? 1 : -1) * 0.07 * (cameFromLull ? Math.sin(Math.PI * tl) : 1 - tl);
+          p.scaleX = p.scaleY = cameFromLull
+            ? from!.tileScale + (to.tileScale - from!.tileScale) * tl
+            : to.tileScale * (0.9 + 0.1 * tl);
         } else {
           // this tile has no seat in the next date: it drifts away and fades
           const e = easeOut(s);
+          p.texture = atlas.frames[from!.tex[i]];
           p.x = scatX + dirX[i] * scatterAmp * e;
           p.y = scatY + dirY[i] * scatterAmp * e;
-          p.alpha = 0.4 * (1 - e);
+          p.alpha = restAlpha * (1 - e);
         }
       }
     }

@@ -13,9 +13,9 @@ import type { Segment } from "../story/pacing";
 /** seconds of autoplay per segment kind */
 function durationOf(seg: Segment): number {
   if (seg.phase === "hero") return 1.6;
-  if (seg.id === "lull") return 3.4;
+  if (seg.id === "lull") return 3.8;
   if (seg.phase === "climax") return 6.5;
-  if (seg.id === "day-29" || seg.id === "day-31") return 2.6;
+  // day-29 and day-31 are full-length beats now, same rhythm as other days
   return 3.6; // day segments: ~1.25s rearrange + ~2.35s dwell
 }
 
