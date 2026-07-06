@@ -182,6 +182,17 @@ img {
   }
 }
 
+/* small screens: backdrop-filter over the always-animating canvas forces the
+   GPU to re-blur the backdrop every frame - a large share of mobile scroll
+   jank. The cards' own gradients carry the look without it. */
+@media (max-width: 767px) {
+  .glass {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(19, 16, 17, 0.85);
+  }
+}
+
 @media (max-width: 899px) {
   .progress-rail {
     display: none !important;

@@ -71,15 +71,43 @@ export async function createEngine(
   ]);
   const photoCount = atlas.pool.length;
 
+  const dpr = Math.min(window.devicePixelRatio, 2);
   const app = new Application();
   await app.init({
     backgroundAlpha: 0,
-    resizeTo: host,
-    resolution: Math.min(window.devicePixelRatio, 2),
+    width: Math.max(host.clientWidth, 1),
+    height: Math.max(host.clientHeight, 1),
+    resolution: dpr,
     autoDensity: true,
-    antialias: true,
+    // MSAA only pays for itself on true-1x screens (crisp map strokes); any
+    // dpi scaling already softens edges, and full-screen MSAA is real GPU
+    // cost on the integrated chips of small laptops and phones
+    antialias: dpr <= 1,
+    // dual-GPU laptops default the canvas to the integrated GPU; ask for the
+    // discrete one, or morph frames stutter on otherwise-capable machines
+    powerPreference: "high-performance",
   });
   host.appendChild(app.canvas);
+
+  // Pixi's resizeTo only hears window.resize; the host can change size without
+  // one (scrollbar appearing, mobile URL bar, dock/undock), which leaves the
+  // glyph layouts sampled for a stale canvas. Observe the host itself, and
+  // debounce: every renderer resize reallocates the canvas and resamples all
+  // layouts, so doing it per-event during a resize gesture or URL-bar
+  // animation stalls scrolling.
+  let resizeTimer = 0;
+  const applyHostSize = () => {
+    const w = host.clientWidth;
+    const h = host.clientHeight;
+    if (w < 1 || h < 1) return;
+    if (Math.abs(app.screen.width - w) < 1 && Math.abs(app.screen.height - h) < 1) return;
+    app.renderer.resize(w, h); // fires the renderer "resize" event -> rebuild()
+  };
+  const hostObserver = new ResizeObserver(() => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(applyHostSize, 150);
+  });
+  hostObserver.observe(host);
 
   // ---- scene graph -----------------------------------------------------------
   const mapLayer = new Graphics();
@@ -107,7 +135,9 @@ export async function createEngine(
   tileWrap.addChild(tileField);
   app.stage.addChild(tileWrap);
 
-  const blur = new BlurFilter({ strength: 0 });
+  // resolution 1: the blur pass renders at 1x regardless of DPR - invisible
+  // for a blur, and it quarters the heaviest per-frame GPU cost of a morph
+  const blur = new BlurFilter({ strength: 0, resolution: 1 });
   blur.enabled = false;
   tileWrap.filters = [blur];
 
@@ -167,6 +197,10 @@ export async function createEngine(
   const layoutCache = new Map<string, DayMosaic>();
   let W = 0;
   let H = 0;
+  // the tile field is a pure function of (progress, layouts): when neither
+  // changed since the last frame, the whole loop and buffer upload are no-ops
+  let layoutsDirty = true;
+  let lastProgress = -1;
 
   function ringsOf(fc: typeof national): [number, number][][] {
     const rings: [number, number][][] = [];
@@ -238,6 +272,7 @@ export async function createEngine(
     maskCanvas.width = W;
     maskCanvas.height = H;
     maskKey = null; // force a mask redraw at the new size
+    layoutsDirty = true; // tile positions must be re-applied at the new size
   }
 
   /** redraw + activate the clip mask for a settled state; null disables it */
@@ -325,18 +360,29 @@ export async function createEngine(
       }
     }
 
-    // embers accumulate with the story; pulse while their day settles
+    // embers accumulate with the story; pulse while their day settles.
+    // Once every ember has reached its target, skip the buffer upload.
     const eDay = f.displayDay ?? 0;
+    let emberMoving = false;
     for (let k = 0; k < fatal.length; k++) {
       const d = fatal[k].dayNumber;
       let target = 0;
       if (f.phase !== "hero" && d <= eDay) {
         target = d === eDay ? 0.32 + 0.4 * (1 - f.morphT) : 0.3;
       }
-      emberAlpha[k] += (target - emberAlpha[k]) * 0.12;
-      emberSprites[k].alpha = emberAlpha[k];
+      const delta = (target - emberAlpha[k]) * 0.12;
+      if (Math.abs(delta) > 0.0004) {
+        emberAlpha[k] += delta;
+        emberSprites[k].alpha = emberAlpha[k];
+        emberMoving = true;
+      }
     }
-    emberField.update();
+    if (emberMoving) emberField.update();
+
+    // scroll is idle and layouts unchanged: the tile field is already exact
+    if (f.progress === lastProgress && !layoutsDirty) return;
+    lastProgress = f.progress;
+    layoutsDirty = false;
 
     if (f.phase === "hero") {
       for (let i = 0; i < MAX_TILES; i++) tiles[i].alpha = 0;
@@ -498,6 +544,8 @@ export async function createEngine(
   return {
     destroy() {
       unsub();
+      hostObserver.disconnect();
+      window.clearTimeout(resizeTimer);
       app.renderer.off("resize", onResize);
       app.destroy(true, { children: true, texture: true });
     },
