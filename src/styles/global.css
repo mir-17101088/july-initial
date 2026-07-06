@@ -108,7 +108,7 @@ img {
 .bd-cell {
   position: relative;
   overflow: hidden;
-  /* static overscan; clips the image's scroll-zoom so its edges never show */
+  /* static overscan; clips the image's zoom so its edges never show */
   transform: scale(1.03) translate3d(0, 0, 0);
 }
 .bd-img {
@@ -128,9 +128,35 @@ img {
 }
 .bd-img.bd-loaded {
   opacity: 1;
-  /* the scroll-linked zoom is written here by JS as transform: scale(); will-change
-     keeps a stable GPU layer so scaling never repaints the (cached) filtered image */
+  /* will-change keeps a stable GPU layer so the zoom below re-composites without
+     repainting the cached filtered image */
   will-change: transform;
+}
+/* Ken Burns zoom: auto-plays when JS marks the scene .bd-active (i.e. it has come
+   into view), scaling up and holding at the end. It runs on the compositor thread
+   and is NOT tied to scroll position, so manual scrolling does zero per-frame work
+   for it and stays smooth even while the main thread morphs tiles. ease-out reads
+   immediately on entry; `forwards` holds the zoom if the reader lingers. */
+.bd-scene.bd-active .bd-img.bd-loaded {
+  animation: bd-zoom 6s ease-out forwards;
+}
+/* quad panes zoom on their own clocks so the collage never moves as a single slab */
+.bd-quad.bd-active .bd-cell:nth-child(2) .bd-img.bd-loaded {
+  animation-duration: 7.5s;
+}
+.bd-quad.bd-active .bd-cell:nth-child(3) .bd-img.bd-loaded {
+  animation-duration: 6.8s;
+}
+.bd-quad.bd-active .bd-cell:nth-child(4) .bd-img.bd-loaded {
+  animation-duration: 8s;
+}
+@keyframes bd-zoom {
+  from {
+    transform: scale(1) translateZ(0);
+  }
+  to {
+    transform: scale(1.2) translateZ(0);
+  }
 }
 /* one scrim for every scene: guards the masthead, the day card zone at the
    bottom, and the edges, so photographs never fight the words */

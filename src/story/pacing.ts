@@ -1,8 +1,11 @@
 /**
- * Pacing model (plan section 8.1): scroll distance per day proportional to
- * emotional and informational weight. The 22-28 blackout is ONE fast interlude
- * (the record was silenced, and the reader passes through in a scroll or two).
- * Day 30 (also unrecorded) folds into day 31's beat.
+ * Pacing model: every recorded day occupies the SAME scroll distance, so the
+ * disintegrate-reform morph (which always fills the first MORPH_PORTION of a
+ * segment) plays at an identical speed on every date and manual scrolling feels
+ * uniform throughout. (Earlier the length scaled with the day's death toll,
+ * which ran the morph up to ~4x faster on quiet days than on the worst days -
+ * the lurching, uneven pacing.) The 22-28 blackout stays ONE fast interlude;
+ * day 30 (also unrecorded) folds into day 31's beat.
  */
 import timelineJson from "../data/timeline.json";
 
@@ -30,35 +33,33 @@ interface DayAgg {
 
 const timeline = (timelineJson as { timeline: DayAgg[] }).timeline;
 
-const BASE = 0.6;
-const K_DESKTOP = 0.11;
-const K_MOBILE = 0.09;
+// Uniform scroll distance for every date - this is the dial that makes the morph
+// pace identically across all days. A touch tighter on phones, where a viewport
+// screen is shorter and thumb-scrolling covers ground faster.
+const DAY_SCREENS_DESKTOP = 1.8;
+const DAY_SCREENS_MOBILE = 1.55;
 const LULL_SCREENS = 1.4; // days 22-28, one held breath, passed fast
 const HERO_SCREENS = 1.0;
 const CLIMAX_SCREENS = 1.4;
 
 export function buildTrack(isMobile: boolean): { segments: Segment[]; totalScreens: number } {
-  const k = isMobile ? K_MOBILE : K_DESKTOP;
-  const byDay = new Map(timeline.map((d) => [d.dayNumber, d]));
+  const dayScreens = isMobile ? DAY_SCREENS_MOBILE : DAY_SCREENS_DESKTOP;
   const segments: Segment[] = [];
 
   segments.push({ id: "hero", phase: "hero", day: null, screens: HERO_SCREENS, start: 0, end: 0 });
 
-  const weight = (day: number) => BASE + k * Math.sqrt(byDay.get(day)?.dailyFatalities ?? 0);
-
-  // Act I: 16-21
+  // Act I: 16-21 - every day the same length, so the morph paces identically
   for (let d = 16; d <= 21; d++) {
-    segments.push({ id: `day-${d}`, phase: "act1", day: d, screens: weight(d), start: 0, end: 0 });
+    segments.push({ id: `day-${d}`, phase: "act1", day: d, screens: dayScreens, start: 0, end: 0 });
   }
   // The silenced week: 22-28, one segment
   segments.push({ id: "lull", phase: "lull", day: 28, screens: LULL_SCREENS, start: 0, end: 0 });
-  // 29, then 30 folds into 31: full-length beats, so the record's return
-  // after the blackout gets the same room to breathe as any other day
-  segments.push({ id: "day-29", phase: "lull", day: 29, screens: 1.05, start: 0, end: 0 });
-  segments.push({ id: "day-31", phase: "lull", day: 31, screens: 1.15, start: 0, end: 0 });
+  // 29, then 30 folds into 31: full-length beats, same room as any other day
+  segments.push({ id: "day-29", phase: "lull", day: 29, screens: dayScreens, start: 0, end: 0 });
+  segments.push({ id: "day-31", phase: "lull", day: 31, screens: dayScreens, start: 0, end: 0 });
   // Act II: 32-36
   for (let d = 32; d <= 36; d++) {
-    segments.push({ id: `day-${d}`, phase: "act2", day: d, screens: weight(d), start: 0, end: 0 });
+    segments.push({ id: `day-${d}`, phase: "act2", day: d, screens: dayScreens, start: 0, end: 0 });
   }
   segments.push({ id: "climax", phase: "climax", day: 36, screens: CLIMAX_SCREENS, start: 0, end: 0 });
 

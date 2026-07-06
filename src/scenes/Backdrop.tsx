@@ -76,17 +76,14 @@ const COLOR_RULES: Record<string, (f: Frame) => number> = {
   d34: (f) => (f.segId === "day-34" ? smoothstep(0.56, 0.72, f.segLocal) : 0),
   d36: (f) => (f.phase === "climax" ? smoothstep(0.52, 0.64, f.segLocal) : 0),
 };
-// Ken Burns zoom: a scroll-linked scale written straight onto each .bd-img.
-// Crucially the greyscale FILTER now lives on the same .bd-img element as this
-// transform (not on the parent .bd-scene). With filter + transform co-located,
-// the browser rasterises the filtered image ONCE into a cached GPU layer and the
-// zoom is a pure compositor transform - no per-frame filter re-raster. Before,
-// the filter sat on the parent while the child image scaled, so the full-screen
-// greyscale was recomputed every frame, quadrupled on the 4-image quads (34/36)
-// - the compositor stall that read as jank once the story reached those scenes.
-const ZOOM_START = 1.0;
-const SINGLE_AMP = 0.2; // singles zoom 1.00 -> 1.20 across their on-screen range
-const QUAD_AMPS = [0.22, 0.3, 0.26, 0.34]; // each pane pushes in at its own pace
+// Ken Burns zoom: a pure CSS transform animation (`bd-zoom`, see global.css) that
+// AUTO-PLAYS the moment a scene enters view. The frame loop only toggles the
+// `bd-active` class on the visibility edge - it never writes a transform - so the
+// zoom runs entirely on the compositor thread and manual scrolling does no
+// per-frame layout/style work for it, staying smooth even while the main thread
+// is busy morphing tiles. The greyscale FILTER stays co-located on .bd-img with
+// that transform, so the filtered image is cached as one GPU layer and the scale
+// re-composites without re-rastering the filter (the quad 34/36 stall).
 const QUAD_ORIGINS = ["62% 62%", "38% 62%", "62% 38%", "38% 38%"]; // toward the seam
 const SINGLE_ORIGIN = "50% 42%";
 
@@ -104,7 +101,6 @@ function pickTier(cells: number): "sm" | "md" | "lg" {
 }
 
 export default function Backdrop({ segments }: { segments: Segment[] }) {
-  const reducedMotion = useStory((s) => s.reducedMotion);
   const assetsReady = useStory((s) => s.assetsReady);
 
   const sceneEls = useRef<(HTMLDivElement | null)[]>([]);
@@ -112,28 +108,15 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
   const shown = useRef<boolean[]>(SCENES.map(() => false));
   const lastColor = useRef<number[]>(SCENES.map(() => 0));
   const lastOpacity = useRef<number[]>(SCENES.map(() => 0));
-  const lastZoom = useRef<number[][]>(SCENES.map((sc) => sc.files.map(() => -1)));
   const started = useRef<Set<number>>(new Set());
   const focusRef = useRef(0);
 
   const tierSingle = useMemo(() => pickTier(1), []);
   const tierQuad = useMemo(() => pickTier(4), []);
 
-  const { segToScene, ranges, focusBySeg } = useMemo(() => {
+  const { segToScene, focusBySeg } = useMemo(() => {
     const segToScene = new Map<string, number>();
     SCENES.forEach((sc, i) => sc.segIds.forEach((id) => segToScene.set(id, i)));
-    // zoom range: one segment before first sight to one after departure, so a
-    // scene is already moving while it fades in and never freezes on the way out
-    const ranges = SCENES.map((sc) => {
-      const idxs = sc.segIds
-        .map((id) => segments.findIndex((s) => s.id === id))
-        .filter((i) => i >= 0);
-      const first = Math.min(...idxs);
-      const last = Math.max(...idxs);
-      const r0 = segments[Math.max(0, first - 1)].start;
-      const r1 = segments[Math.min(segments.length - 1, last + 1)].end;
-      return [r0, r1] as const;
-    });
     // for segments without a scene (hero, day-29): the next scene downstream
     const focusBySeg = segments.map((_, si) => {
       for (let j = si; j < segments.length; j++) {
@@ -142,7 +125,7 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
       }
       return SCENES.length - 1;
     });
-    return { segToScene, ranges, focusBySeg };
+    return { segToScene, focusBySeg };
   }, [segments]);
 
   /** begin fetching a scene's images; resolves when they are decoded */
@@ -197,8 +180,13 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
           // opacity: flip visibility only on a real edge, and only rewrite the
           // (string-allocating) opacity when it moved perceptibly. A fully-shown
           // scene holds a constant opacity across most frames, so the steady
-          // state now writes nothing at all.
-          if (vis !== was) el.style.visibility = vis ? "visible" : "hidden";
+          // state now writes nothing at all. The same edge arms/disarms the CSS
+          // zoom: adding `bd-active` starts `bd-zoom` from scale 1 as the scene
+          // enters; removing it (once fully faded) resets for the next arrival.
+          if (vis !== was) {
+            el.style.visibility = vis ? "visible" : "hidden";
+            el.classList.toggle("bd-active", vis);
+          }
           if (vis) {
             if (Math.abs(o - lastOpacity.current[i]) > 0.004) {
               lastOpacity.current[i] = o;
@@ -230,25 +218,6 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
             }
           }
 
-          // scroll-linked Ken Burns zoom, straight on each image: one composited
-          // transform per image, gated so a settled scene writes nothing. Skipped
-          // under reduced motion (the image then rests at the cell's overscan).
-          if (vis && !reducedMotion) {
-            const [r0, r1] = ranges[i];
-            const zt = clamp01((f.progress - r0) / Math.max(r1 - r0, 1e-4));
-            const isQuad = imgs.length > 1;
-            const lz = lastZoom.current[i];
-            for (let c = 0; c < imgs.length; c++) {
-              const img = imgs[c];
-              if (!img) continue;
-              const amp = isQuad ? QUAD_AMPS[c] : SINGLE_AMP;
-              const s = ZOOM_START + amp * zt;
-              if (Math.abs(s - lz[c]) > 0.0006) {
-                lz[c] = s;
-                img.style.transform = `scale(${s.toFixed(4)})`;
-              }
-            }
-          }
         }
 
         // keep the loader pointed at the reader; fetch on arrival if outrun
@@ -259,7 +228,7 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
           void loadScene(focus + 1);
         }
       }),
-    [segments, segToScene, ranges, focusBySeg, reducedMotion, loadScene],
+    [segments, segToScene, focusBySeg, loadScene],
   );
 
   // background prefetch: one scene at a time, nearest-ahead first, starting
