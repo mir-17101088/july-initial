@@ -35,9 +35,27 @@ export function startPlayback(
   segments: Segment[],
   onStop: () => void,
 ): () => void {
-  const rect = track.getBoundingClientRect();
-  const top = rect.top + window.scrollY;
-  const scrollable = Math.max(track.offsetHeight - window.innerHeight, 1);
+  // top/scrollable describe the pixel geometry of the track. On phones the URL
+  // bar can collapse mid-playback, changing innerHeight and therefore where each
+  // progress fraction actually lives. We re-measure on viewport flux (folded
+  // into the next tick, never mid-frame) so the scroll targets never drift and
+  // the playback stays perfectly on the reader's track.
+  let top = 0;
+  let scrollable = 1;
+  let needsMeasure = false;
+  const measure = () => {
+    const rect = track.getBoundingClientRect();
+    top = rect.top + window.scrollY;
+    scrollable = Math.max(track.offsetHeight - window.innerHeight, 1);
+  };
+  measure();
+  const flagMeasure = () => {
+    needsMeasure = true;
+  };
+  window.addEventListener("resize", flagMeasure);
+  window.addEventListener("orientationchange", flagMeasure);
+  const vv = window.visualViewport;
+  vv?.addEventListener("resize", flagMeasure);
 
   // piecewise timeline: [segment start time, duration, start frac, end frac]
   const pieces: { t0: number; dur: number; f0: number; f1: number }[] = [];
@@ -71,6 +89,9 @@ export function startPlayback(
     window.removeEventListener("wheel", stop);
     window.removeEventListener("touchstart", stop);
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("resize", flagMeasure);
+    window.removeEventListener("orientationchange", flagMeasure);
+    vv?.removeEventListener("resize", flagMeasure);
     onStop();
   };
   const onKey = (e: KeyboardEvent) => {
@@ -82,6 +103,10 @@ export function startPlayback(
 
   const tick = (now: number) => {
     if (stopped) return;
+    if (needsMeasure) {
+      needsMeasure = false;
+      measure();
+    }
     const t = startTime + (now - begin) / 1000;
     if (t >= totalDur) {
       window.scrollTo(0, top + scrollable);

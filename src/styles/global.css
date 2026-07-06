@@ -95,8 +95,10 @@ img {
   grid-template-rows: 1fr;
   opacity: 0;
   visibility: hidden;
-  /* the record is monochrome; CSS filter (not canvas filter) works on iOS */
-  filter: grayscale(1) brightness(0.88) contrast(1.08);
+  /* NB: the greyscale grade lives on .bd-img (below), NOT here. Co-locating the
+     filter with the zoom transform lets the browser cache one filtered layer and
+     just re-composite it as it scales, instead of re-running a full-screen filter
+     every frame the child image moves. */
 }
 .bd-quad {
   grid-template-columns: 1fr 1fr;
@@ -106,7 +108,8 @@ img {
 .bd-cell {
   position: relative;
   overflow: hidden;
-  transform: scale(1.03) translateZ(0);
+  /* static overscan; clips the image's scroll-zoom so its edges never show */
+  transform: scale(1.03) translate3d(0, 0, 0);
 }
 .bd-img {
   position: absolute;
@@ -118,32 +121,16 @@ img {
   transition: opacity 700ms var(--ease-out);
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+  /* monochrome record; CSS filter (not canvas filter) works on iOS. JS overrides
+     this inline on the colour-bloom scenes (22/34/36). Filter + transform on the
+     same element => the filtered bitmap is cached and the zoom is compositor-only. */
+  filter: grayscale(1) brightness(0.88) contrast(1.08);
 }
-/* late arrivals fade in instead of popping; then drift very slowly so the
-   frame is alive even between scrolls (scroll zoom composes on the cell) */
 .bd-img.bd-loaded {
   opacity: 1;
-  animation: bd-drift 38s linear infinite alternate;
-}
-.bd-quad .bd-cell:nth-child(2) .bd-img {
-  animation-duration: 46s;
-  animation-delay: -12s;
-}
-.bd-quad .bd-cell:nth-child(3) .bd-img {
-  animation-duration: 42s;
-  animation-delay: -21s;
-}
-.bd-quad .bd-cell:nth-child(4) .bd-img {
-  animation-duration: 50s;
-  animation-delay: -7s;
-}
-@keyframes bd-drift {
-  from {
-    transform: scale(1);
-  }
-  to {
-    transform: scale(1.05);
-  }
+  /* the scroll-linked zoom is written here by JS as transform: scale(); will-change
+     keeps a stable GPU layer so scaling never repaints the (cached) filtered image */
+  will-change: transform;
 }
 /* one scrim for every scene: guards the masthead, the day card zone at the
    bottom, and the edges, so photographs never fight the words */

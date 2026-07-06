@@ -43,13 +43,26 @@ export function startFrameLoop(
 ): () => void {
   let top = 0;
   let scrollable = 1;
+  // Re-measure lazily. Mobile browsers grow/shrink the layout viewport as the
+  // URL bar collapses, often WITHOUT a window "resize" (only a visualViewport
+  // event, or nothing). A stale `scrollable`/`top` desyncs the scroll->progress
+  // mapping, which reads as the clunky, never-quite-settling scroll on phones.
+  // We only flag here; the single layout read happens once at the top of the
+  // next frame (see `tick`), so viewport flux never induces layout thrashing.
+  let needsMeasure = false;
   const measure = () => {
     const rect = track.getBoundingClientRect();
     top = rect.top + window.scrollY;
     scrollable = Math.max(track.offsetHeight - window.innerHeight, 1);
   };
   measure();
-  window.addEventListener("resize", measure);
+  const flagMeasure = () => {
+    needsMeasure = true;
+  };
+  window.addEventListener("resize", flagMeasure);
+  window.addEventListener("orientationchange", flagMeasure);
+  const vv = window.visualViewport;
+  vv?.addEventListener("resize", flagMeasure);
 
   // per-segment death counts: counter interpolates fromCount -> toCount as the day settles
   const counts = segments.map((seg) => {
@@ -68,9 +81,31 @@ export function startFrameLoop(
   let last = performance.now();
   let raf = 0;
 
+  // One shared frame, mutated in place every tick. Every subscriber reads its
+  // fields synchronously and none retain the object, so a single pooled frame
+  // removes the only per-frame allocation on the hot path -> no GC sawtooth
+  // during rapid scrolling or autoplay.
+  const frame: Frame = {
+    progress: 0,
+    segIndex: 0,
+    segId: "",
+    phase: "",
+    segLocal: 0,
+    displayDay: null,
+    prevDay: null,
+    morphT: 1,
+    heroOpacity: 0,
+    cardOpacity: 0,
+    counter: 0,
+  };
+
   const tick = (now: number) => {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
+    if (needsMeasure) {
+      needsMeasure = false;
+      measure();
+    }
     const raw = clamp((window.scrollY - top) / scrollable);
     const speed = reducedMotion ? 1000 : 14; // reduced motion: follow instantly, no chase
     smooth += (raw - smooth) * Math.min(1, speed * dt);
@@ -112,19 +147,17 @@ export function startFrameLoop(
       counter = counts[segIndex].to;
     }
 
-    const frame: Frame = {
-      progress: smooth,
-      segIndex,
-      segId: seg.id,
-      phase: seg.phase,
-      segLocal,
-      displayDay,
-      prevDay: segIndex > 0 ? segments[segIndex - 1].day : null,
-      morphT,
-      heroOpacity,
-      cardOpacity,
-      counter,
-    };
+    frame.progress = smooth;
+    frame.segIndex = segIndex;
+    frame.segId = seg.id;
+    frame.phase = seg.phase;
+    frame.segLocal = segLocal;
+    frame.displayDay = displayDay;
+    frame.prevDay = segIndex > 0 ? segments[segIndex - 1].day : null;
+    frame.morphT = morphT;
+    frame.heroOpacity = heroOpacity;
+    frame.cardOpacity = cardOpacity;
+    frame.counter = counter;
     for (const fn of subs) fn(frame);
     raf = requestAnimationFrame(tick);
   };
@@ -132,6 +165,8 @@ export function startFrameLoop(
 
   return () => {
     cancelAnimationFrame(raf);
-    window.removeEventListener("resize", measure);
+    window.removeEventListener("resize", flagMeasure);
+    window.removeEventListener("orientationchange", flagMeasure);
+    vv?.removeEventListener("resize", flagMeasure);
   };
 }

@@ -76,10 +76,19 @@ const COLOR_RULES: Record<string, (f: Frame) => number> = {
   d34: (f) => (f.segId === "day-34" ? smoothstep(0.56, 0.72, f.segLocal) : 0),
   d36: (f) => (f.phase === "climax" ? smoothstep(0.52, 0.64, f.segLocal) : 0),
 };
-const ZOOM_START = 1.03;
-const SINGLE_AMP = 0.14;
-const QUAD_AMPS = [0.16, 0.23, 0.19, 0.26]; // each pane pushes in at its own pace
+// Ken Burns zoom: a scroll-linked scale written straight onto each .bd-img.
+// Crucially the greyscale FILTER now lives on the same .bd-img element as this
+// transform (not on the parent .bd-scene). With filter + transform co-located,
+// the browser rasterises the filtered image ONCE into a cached GPU layer and the
+// zoom is a pure compositor transform - no per-frame filter re-raster. Before,
+// the filter sat on the parent while the child image scaled, so the full-screen
+// greyscale was recomputed every frame, quadrupled on the 4-image quads (34/36)
+// - the compositor stall that read as jank once the story reached those scenes.
+const ZOOM_START = 1.0;
+const SINGLE_AMP = 0.2; // singles zoom 1.00 -> 1.20 across their on-screen range
+const QUAD_AMPS = [0.22, 0.3, 0.26, 0.34]; // each pane pushes in at its own pace
 const QUAD_ORIGINS = ["62% 62%", "38% 62%", "62% 38%", "38% 38%"]; // toward the seam
+const SINGLE_ORIGIN = "50% 42%";
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smoothstep = (a: number, b: number, x: number) => {
@@ -99,10 +108,11 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
   const assetsReady = useStory((s) => s.assetsReady);
 
   const sceneEls = useRef<(HTMLDivElement | null)[]>([]);
-  const cellEls = useRef<(HTMLDivElement | null)[][]>(SCENES.map(() => []));
   const imgEls = useRef<(HTMLImageElement | null)[][]>(SCENES.map(() => []));
   const shown = useRef<boolean[]>(SCENES.map(() => false));
   const lastColor = useRef<number[]>(SCENES.map(() => 0));
+  const lastOpacity = useRef<number[]>(SCENES.map(() => 0));
+  const lastZoom = useRef<number[][]>(SCENES.map((sc) => sc.files.map(() => -1)));
   const started = useRef<Set<number>>(new Set());
   const focusRef = useRef(0);
 
@@ -181,27 +191,62 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
           const el = sceneEls.current[i];
           if (!el) continue;
           const vis = o > 0.004;
-          if (!vis && !shown.current[i]) continue; // never touch dormant scenes
-          shown.current[i] = vis;
-          el.style.opacity = vis ? o.toFixed(3) : "0";
-          el.style.visibility = vis ? "visible" : "hidden";
-          if (vis && Math.abs(cT - lastColor.current[i]) > 0.002) {
-            lastColor.current[i] = cT;
-            el.style.filter =
-              `grayscale(${(1 - cT).toFixed(3)})` +
-              ` brightness(${(0.88 + 0.12 * cT).toFixed(3)})` +
-              ` contrast(${(1.08 - 0.08 * cT).toFixed(3)})`;
+          const was = shown.current[i];
+          if (!vis && !was) continue; // never touch dormant scenes
+
+          // opacity: flip visibility only on a real edge, and only rewrite the
+          // (string-allocating) opacity when it moved perceptibly. A fully-shown
+          // scene holds a constant opacity across most frames, so the steady
+          // state now writes nothing at all.
+          if (vis !== was) el.style.visibility = vis ? "visible" : "hidden";
+          if (vis) {
+            if (Math.abs(o - lastOpacity.current[i]) > 0.004) {
+              lastOpacity.current[i] = o;
+              el.style.opacity = o.toFixed(3);
+            }
+          } else {
+            lastOpacity.current[i] = 0;
+            el.style.opacity = "0";
           }
+          shown.current[i] = vis;
+
+          const imgs = imgEls.current[i];
+
+          // colour grade: written onto each image (co-located with the zoom so
+          // the greyscale raster caches as a layer). Quantised to discrete steps;
+          // scenes without a colour rule sit at cT = 0 (q = 0 = the initial
+          // lastColor), so this never fires for them and the CSS grade stands.
+          if (vis) {
+            const q = Math.round(cT * 25) / 25;
+            if (q !== lastColor.current[i]) {
+              lastColor.current[i] = q;
+              const filt =
+                `grayscale(${(1 - q).toFixed(3)}) ` +
+                `brightness(${(0.88 + 0.12 * q).toFixed(3)}) ` +
+                `contrast(${(1.08 - 0.08 * q).toFixed(3)})`;
+              for (let c = 0; c < imgs.length; c++) {
+                if (imgs[c]) imgs[c]!.style.filter = filt;
+              }
+            }
+          }
+
+          // scroll-linked Ken Burns zoom, straight on each image: one composited
+          // transform per image, gated so a settled scene writes nothing. Skipped
+          // under reduced motion (the image then rests at the cell's overscan).
           if (vis && !reducedMotion) {
             const [r0, r1] = ranges[i];
             const zt = clamp01((f.progress - r0) / Math.max(r1 - r0, 1e-4));
-            const cells = cellEls.current[i];
-            const isQuad = cells.length > 1;
-            for (let c = 0; c < cells.length; c++) {
-              const cell = cells[c];
-              if (!cell) continue;
+            const isQuad = imgs.length > 1;
+            const lz = lastZoom.current[i];
+            for (let c = 0; c < imgs.length; c++) {
+              const img = imgs[c];
+              if (!img) continue;
               const amp = isQuad ? QUAD_AMPS[c] : SINGLE_AMP;
-              cell.style.transform = `scale(${(ZOOM_START + amp * zt).toFixed(4)})`;
+              const s = ZOOM_START + amp * zt;
+              if (Math.abs(s - lz[c]) > 0.0006) {
+                lz[c] = s;
+                img.style.transform = `scale(${s.toFixed(4)})`;
+              }
             }
           }
         }
@@ -263,14 +308,7 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
             className={isQuad ? "bd-scene bd-quad" : "bd-scene"}
           >
             {sc.files.map((f, c) => (
-              <div
-                key={f}
-                ref={(el) => {
-                  cellEls.current[i][c] = el;
-                }}
-                className="bd-cell"
-                style={{ transformOrigin: isQuad ? QUAD_ORIGINS[c] : "50% 42%" }}
-              >
+              <div key={f} className="bd-cell">
                 <img
                   ref={(el) => {
                     imgEls.current[i][c] = el;
@@ -279,6 +317,7 @@ export default function Backdrop({ segments }: { segments: Segment[] }) {
                   alt=""
                   decoding="async"
                   draggable={false}
+                  style={{ transformOrigin: isQuad ? QUAD_ORIGINS[c] : SINGLE_ORIGIN }}
                   data-src={`/bg_image/${f}_${tier}.avif`}
                   onLoad={(e) => e.currentTarget.classList.add("bd-loaded")}
                 />
